@@ -19,12 +19,16 @@ const initialPunishments = [
   "พูดชมตัวเอง 3 ข้อ",
   "ใบ้ชื่อหนังให้คนอื่นทาย",
 ];
-const prizes = initialPunishments.map((label, index) => ({
-  id: `initial-${index}`,
-  label,
-  color: prizeColors[index % prizeColors.length],
-}));
+const prizes = [];
 const TOTAL_WEIGHT_UNITS = 1000;
+
+function createInitialPrizes() {
+  return initialPunishments.map((label, index) => ({
+    id: `initial-${index}`,
+    label,
+    color: prizeColors[index % prizeColors.length],
+  }));
+}
 
 const canvas = document.querySelector("#wheel");
 const context = canvas.getContext("2d");
@@ -37,6 +41,7 @@ const entryForm = document.querySelector("#entryForm");
 const entryInput = document.querySelector("#entryInput");
 const addButton = entryForm.querySelector(".add-button");
 const cancelEditButton = document.querySelector("#cancelEditButton");
+const deleteAllButton = document.querySelector("#deleteAllButton");
 const spinHint = document.querySelector("#spinHint");
 const prizeList = document.querySelector("#prizeList");
 const resultModal = document.querySelector("#resultModal");
@@ -50,6 +55,8 @@ const TAU = Math.PI * 2;
 const pointerAngle = -Math.PI / 2;
 let rotation = 0;
 let spinning = false;
+let itemsReady = false;
+let weightsReady = false;
 let deletionLocked = false;
 let trollMode = false;
 let doubleMode = false;
@@ -61,6 +68,8 @@ let isTicking = false;
 let wheelState = { mode: "normal" };
 let writeWheelConfigItems;
 let writeWheelWeights;
+let writeWheelConfigInitialized;
+let wheelItemsInitialized = false;
 let configSyncQueue = Promise.resolve();
 let itemSyncError = false;
 let weightsSyncError = false;
@@ -215,8 +224,8 @@ function updatePrizeList() {
     if (!empty) {
       empty = document.createElement("li");
       empty.className = "list-empty";
-      empty.textContent = "ยังไม่มีบทลงโทษในวงล้อ";
     }
+    empty.textContent = itemsReady ? "ยังไม่มีบทลงโทษในวงล้อ" : "กำลังโหลดรายการบทลงโทษ...";
     items.push(empty);
   }
 
@@ -228,6 +237,60 @@ function updatePrizeList() {
     prizeList.lastElementChild.remove();
   }
   syncControls();
+}
+
+function normalizeStoredPrizes(value) {
+  if (value === null) return [];
+
+  let entries;
+  if (Array.isArray(value)) {
+    entries = value;
+  } else if (value && typeof value === "object") {
+    const keyedEntries = Object.entries(value);
+    if (keyedEntries.some(([key]) => !/^\d+$/.test(key))) {
+      throw new TypeError("รายการบทลงโทษใน Firebase มีรูปแบบไม่ถูกต้อง");
+    }
+    keyedEntries.sort((left, right) => Number(left[0]) - Number(right[0]));
+    if (keyedEntries.some(([key], index) => Number(key) !== index)) {
+      throw new TypeError("ลำดับรายการบทลงโทษใน Firebase ไม่ต่อเนื่อง");
+    }
+    entries = keyedEntries.map(([, item]) => item);
+  } else {
+    throw new TypeError("รายการบทลงโทษใน Firebase มีรูปแบบไม่ถูกต้อง");
+  }
+
+  const legacyOccurrences = new Map();
+  const restored = entries.map((entry, index) => {
+    let id;
+    let label;
+    if (typeof entry === "string" && entry.trim()) {
+      label = entry.trim();
+      const occurrence = legacyOccurrences.get(label) ?? 0;
+      legacyOccurrences.set(label, occurrence + 1);
+      id = `legacy-${label}-${occurrence}`;
+    } else if (entry && typeof entry.id === "string" && entry.id
+      && typeof entry.label === "string" && entry.label.trim()) {
+      id = entry.id;
+      label = entry.label.trim();
+    } else {
+      throw new TypeError(`รายการบทลงโทษลำดับ ${index + 1} ใน Firebase ไม่ถูกต้อง`);
+    }
+    return { id, label, color: prizeColors[index % prizeColors.length] };
+  });
+
+  if (new Set(restored.map((prize) => prize.id)).size !== restored.length) {
+    throw new TypeError("รายการบทลงโทษใน Firebase มี ID ซ้ำกัน");
+  }
+  return restored;
+}
+
+function replacePrizes(items) {
+  prizes.splice(0, prizes.length, ...items);
+  nextColorIndex = prizes.length;
+  nextAddedPrizeId = prizes.reduce((nextId, prize) => {
+    const match = /^added-(\d+)$/.exec(prize.id);
+    return match ? Math.max(nextId, Number(match[1]) + 1) : nextId;
+  }, 0);
 }
 
 function createEqualWeights(count) {
@@ -273,6 +336,7 @@ function syncWheelConfiguration() {
   enqueueConfigSync(async () => {
     await writeWheelConfigItems(items);
     await writeWheelWeights(weights);
+    if (writeWheelConfigInitialized) await writeWheelConfigInitialized();
   }, "all");
 }
 
@@ -291,6 +355,7 @@ function normalizePrizeWeights(value) {
   }
 
   if (entries.length !== prizes.length) return null;
+  if (!entries.length) return [];
   const values = entries.map((entry, index) => (
     entry && typeof entry === "object"
       && entry.id === prizes[index].id
@@ -313,10 +378,12 @@ function resetPrizeWeights() {
 
 function syncControls() {
   const remaining = Math.max(0, 2 - prizes.length);
-  wheelButton.disabled = spinning || remaining > 0;
-  entryInput.disabled = spinning;
-  addButton.disabled = spinning;
-  cancelEditButton.disabled = spinning;
+  const dataReady = itemsReady && weightsReady;
+  wheelButton.disabled = spinning || !dataReady || remaining > 0;
+  entryInput.disabled = spinning || !dataReady;
+  addButton.disabled = spinning || !dataReady;
+  cancelEditButton.disabled = spinning || !dataReady;
+  deleteAllButton.disabled = spinning || !dataReady || deletionLocked || prizes.length === 0;
   cancelEditButton.hidden = editingIndex === null;
   addButton.textContent = editingIndex === null ? "เพิ่ม" : "บันทึก";
   prizeList.querySelectorAll(".edit-button").forEach((button) => {
@@ -325,7 +392,9 @@ function syncControls() {
   prizeList.querySelectorAll(".remove-button").forEach((button) => {
     button.disabled = spinning || deletionLocked;
   });
-  if (remaining > 0) spinHint.textContent = `เพิ่มอีก ${remaining} บทก่อนหมุน`;
+  if (!itemsReady) spinHint.textContent = "กำลังโหลดรายการจาก Firebase...";
+  else if (!weightsReady) spinHint.textContent = "กำลังโหลดเรทจาก Firebase...";
+  else if (remaining > 0) spinHint.textContent = `เพิ่มอีก ${remaining} บทก่อนหมุน`;
 }
 
 function scheduleWheelDraw() {
@@ -382,13 +451,18 @@ function addPrizes(labels) {
   syncWheelConfiguration();
 }
 
-function removePrize(index) {
-  if (spinning || deletionLocked || !Number.isInteger(index) || index < 0 || index >= prizes.length) return;
+function lockDeletionBriefly() {
   deletionLocked = true;
   window.setTimeout(() => {
     deletionLocked = false;
     syncControls();
   }, 350);
+}
+
+function removePrize(index) {
+  if (!itemsReady || !weightsReady || spinning || deletionLocked || !Number.isInteger(index)
+    || index < 0 || index >= prizes.length) return;
+  lockDeletionBriefly();
   if (wheelState.mode === "rigged" && Number.isInteger(wheelState.targetIndex)) {
     if (wheelState.targetIndex === index) {
       wheelState = { ...wheelState, mode: "normal", targetIndex: null, targetId: null };
@@ -408,8 +482,24 @@ function removePrize(index) {
   syncWheelConfiguration();
 }
 
+function deleteAllPrizes() {
+  if (!itemsReady || !weightsReady || spinning || deletionLocked || prizes.length === 0) return;
+  if (!window.confirm("ยืนยันลบบทลงโทษทั้งหมดใช่หรือไม่?")) return;
+
+  lockDeletionBriefly();
+  if (editingIndex !== null) cancelEditing();
+  prizes.splice(0, prizes.length);
+  wheelState = { ...wheelState, mode: "normal", targetIndex: null, targetId: null };
+  resetPrizeWeights();
+  updatePrizeList();
+  scheduleWheelDraw();
+  spinHint.textContent = "ลบบทลงโทษทั้งหมดแล้ว";
+  syncWheelConfiguration();
+}
+
 function editPrize(index) {
-  if (spinning || !Number.isInteger(index) || index < 0 || index >= prizes.length) return;
+  if (!itemsReady || !weightsReady || spinning || !Number.isInteger(index)
+    || index < 0 || index >= prizes.length) return;
   editingIndex = index;
   entryInput.value = prizes[index].label;
   syncControls();
@@ -539,7 +629,7 @@ function showResult(index, shouldDouble) {
 }
 
 async function handleSpin() {
-  if (spinning || prizes.length < 2) return;
+  if (!itemsReady || !weightsReady || spinning || prizes.length < 2) return;
 
   let targetIndex;
   if (wheelState.mode === "rigged") {
@@ -585,18 +675,55 @@ async function handleSpin() {
 
 async function connectFirebase() {
   const isConfigured = Object.values(firebaseConfig).every((value) => value.trim());
-  if (!isConfigured) return;
+  if (!isConfigured) {
+    replacePrizes(createInitialPrizes());
+    resetPrizeWeights();
+    itemsReady = true;
+    weightsReady = true;
+    updatePrizeList();
+    scheduleWheelDraw();
+    return;
+  }
 
   try {
-    const [{ initializeApp }, { getDatabase, ref, onValue, set }] = await Promise.all([
+    const [{ initializeApp }, { getDatabase, ref, onValue, set, get }] = await Promise.all([
       import("https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js"),
       import("https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js"),
     ]);
     const app = initializeApp(firebaseConfig);
     const database = getDatabase(app);
+    const itemsRef = ref(database, "wheelConfig/items");
+    const itemsInitializedRef = ref(database, "wheelConfig/itemsInitialized");
     writeWheelConfigItems = (items) => set(ref(database, "wheelConfig/items"), items);
     writeWheelWeights = (weights) => set(ref(database, "wheelConfig/weights"), weights);
-    syncWheelItems();
+    writeWheelConfigInitialized = async () => {
+      if (wheelItemsInitialized) return;
+      await set(itemsInitializedRef, true);
+      wheelItemsInitialized = true;
+    };
+
+    const [itemsSnapshot, initializedSnapshot] = await Promise.all([
+      get(itemsRef),
+      get(itemsInitializedRef),
+    ]);
+    const hasSavedItemState = initializedSnapshot.val() === true || itemsSnapshot.exists();
+    if (hasSavedItemState) {
+      replacePrizes(normalizeStoredPrizes(itemsSnapshot.val()));
+      if (initializedSnapshot.val() === true) wheelItemsInitialized = true;
+      else await writeWheelConfigInitialized();
+    } else {
+      replacePrizes(createInitialPrizes());
+      resetPrizeWeights();
+      await writeWheelConfigItems(prizes.map(({ id, label }) => ({ id, label })));
+      await writeWheelWeights(createWeightsPayload());
+      await writeWheelConfigInitialized();
+      weightsReady = true;
+    }
+
+    resetPrizeWeights();
+    itemsReady = true;
+    updatePrizeList();
+    scheduleWheelDraw();
 
     onValue(ref(database, "wheelState"), (snapshot) => {
       const value = snapshot.val();
@@ -640,6 +767,8 @@ async function connectFirebase() {
       const weights = normalizePrizeWeights(snapshot.val());
       if (weights) {
         prizeWeights = weights;
+        weightsReady = true;
+        syncControls();
         return;
       }
 
@@ -647,7 +776,11 @@ async function connectFirebase() {
       if (writeWheelWeights) {
         enqueueConfigSync(() => writeWheelWeights(createWeightsPayload()), "weights");
       }
+      weightsReady = true;
+      syncControls();
     }, (error) => {
+      weightsReady = true;
+      syncControls();
       connection.dataset.state = "error";
       connectionText.textContent = "อ่านเรทวงล้อไม่สำเร็จ";
       spinHint.textContent = `อ่าน wheelConfig/weights ไม่สำเร็จ: ${error.message}`;
@@ -656,6 +789,10 @@ async function connectFirebase() {
     connection.dataset.state = "connected";
     connectionText.textContent = "เชื่อมต่อ Firebase แล้ว";
   } catch (error) {
+    itemsReady = true;
+    weightsReady = true;
+    updatePrizeList();
+    scheduleWheelDraw();
     connection.dataset.state = "error";
     connectionText.textContent = "เชื่อมต่อ Firebase ไม่สำเร็จ";
     spinHint.textContent = `ตั้งค่า Firebase ไม่สำเร็จ: ${error.message}`;
@@ -664,7 +801,8 @@ async function connectFirebase() {
 
 entryForm.addEventListener("submit", (event) => {
   event.preventDefault();
-  const labels = entryInput.value.split(/\r?\n/).map((label) => label.trim()).filter(Boolean);
+  if (!itemsReady || !weightsReady) return;
+  const labels = entryInput.value.split(/[\r\n,]+/).map((label) => label.trim()).filter(Boolean);
   if (!labels.length) {
     spinHint.textContent = "กรุณาพิมพ์บทลงโทษอย่างน้อย 1 บรรทัด";
     entryInput.focus();
@@ -702,6 +840,7 @@ entryForm.addEventListener("submit", (event) => {
     ? `เพิ่ม "${labels[0]}" ลงในวงล้อแล้ว`
     : `เพิ่มบทลงโทษ ${labels.length} รายการลงในวงล้อแล้ว`;
 });
+deleteAllButton.addEventListener("click", deleteAllPrizes);
 prizeList.addEventListener("click", (event) => {
   if (!(event.target instanceof Element)) return;
   const button = event.target.closest("button[data-action]");

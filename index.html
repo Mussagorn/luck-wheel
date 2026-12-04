@@ -300,6 +300,23 @@
 
       .cancel-edit-button:hover { background: #f1f3f8; }
 
+      .delete-all-button {
+        width: 100%;
+        min-height: 46px;
+        margin-top: 9px;
+        border: 1px solid rgba(180, 35, 24, .24);
+        border-radius: 12px;
+        background: #fff1f2;
+        color: #a3261b;
+        cursor: pointer;
+        font-size: 12px;
+        font-weight: 750;
+        touch-action: manipulation;
+      }
+
+      .delete-all-button:active:not(:disabled) { background: #ffe4e6; }
+      .delete-all-button:disabled { cursor: not-allowed; opacity: .48; }
+
       .spin-hint {
         margin: 13px 0 0;
         color: #727d91;
@@ -578,10 +595,11 @@
           <h1 id="pageTitle">ลุ้นไปกับ<br>ทุกการหมุน</h1>
           <p class="intro">หมุนสุ่มจากบทลงโทษสนุกๆ หรือแก้ไขและเพิ่มรายการของกลุ่มได้</p>
           <form class="entry-form" id="entryForm">
-            <textarea class="entry-input" id="entryInput" rows="4" maxlength="2000" placeholder="พิมพ์บทลงโทษ&#10;หนึ่งบรรทัดต่อหนึ่งบท" aria-label="บทลงโทษ ใส่หนึ่งรายการต่อบรรทัด"></textarea>
+            <textarea class="entry-input" id="entryInput" rows="4" maxlength="2000" placeholder="พิมพ์หรือวางหลายรายการ&#10;คั่นด้วยบรรทัดใหม่หรือลูกน้ำ" aria-label="บทลงโทษ คั่นแต่ละรายการด้วยบรรทัดใหม่หรือลูกน้ำ"></textarea>
             <button class="add-button" type="submit">เพิ่ม</button>
             <button class="cancel-edit-button" id="cancelEditButton" type="button" hidden>ยกเลิก</button>
           </form>
+          <button class="delete-all-button" id="deleteAllButton" type="button">ลบทั้งหมด</button>
           <p class="spin-hint" id="spinHint" aria-live="polite">กดที่วงล้อเพื่อหมุน · แก้ไข เพิ่ม หรือลบบทลงโทษได้</p>
           <ul class="prizes" id="prizeList" aria-label="รายการในวงล้อ"></ul>
         </section>

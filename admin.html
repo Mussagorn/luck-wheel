@@ -266,6 +266,17 @@
         gap: 9px;
       }
 
+      .rate-empty {
+        margin: 0;
+        padding: 16px 12px;
+        border: 1px dashed #cbd5e1;
+        border-radius: 14px;
+        color: #5d6b80;
+        font-size: 12px;
+        line-height: 1.5;
+        text-align: center;
+      }
+
       .rate-row {
         padding: 12px 13px 10px;
         border: 1px solid #dce4ef;
@@ -688,7 +699,7 @@
             emptyMessage.className = "items-empty";
           }
           emptyMessage.textContent = wheelItemsLoaded
-            ? "วงล้อยังไม่มีรายการให้ล็อกผล"
+            ? "วงล้อยังไม่มีรายการให้ล็อกผล · เพิ่มได้จากหน้าวงล้อ"
             : "กำลังรอรายการจากหน้าวงล้อ";
           buttons.push(emptyMessage);
         }
@@ -856,6 +867,17 @@
           slider.setAttribute("aria-label", `เรทการออก ${item.label}`);
           return row;
         });
+        if (!rows.length) {
+          let emptyMessage = rateList.querySelector(".rate-empty");
+          if (!emptyMessage) {
+            emptyMessage = document.createElement("p");
+            emptyMessage.className = "rate-empty";
+          }
+          emptyMessage.textContent = wheelItemsLoaded
+            ? "ยังไม่มีบทลงโทษให้ปรับเรท"
+            : "กำลังรอรายการจากหน้าวงล้อ";
+          rows.push(emptyMessage);
+        }
         reconcileChildren(rateList, rows);
         refreshRateControls();
         syncButtons();
