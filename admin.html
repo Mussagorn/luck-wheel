@@ -1,0 +1,1162 @@
+<!doctype html>
+<html lang="th">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#f4f7fc">
+    <title>SKYMARK | Admin</title>
+    <style>
+      :root {
+        color-scheme: light;
+        font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        background: #f4f7fc;
+        color: #1d2738;
+        font-synthesis: none;
+        text-rendering: optimizeLegibility;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      * { box-sizing: border-box; }
+
+      body {
+        min-width: 320px;
+        min-height: 100svh;
+        margin: 0;
+        background:
+          radial-gradient(ellipse at 50% 0, rgba(219,232,255,.55), transparent 55%),
+          #f4f7fc;
+      }
+
+      button, input { font: inherit; }
+
+      .shell {
+        width: min(100%, 560px);
+        min-height: 100svh;
+        margin: 0 auto;
+        padding: max(22px, env(safe-area-inset-top)) 18px max(28px, env(safe-area-inset-bottom));
+      }
+
+      .topline {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 30px;
+      }
+
+      .brand {
+        color: #52627a;
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: .22em;
+      }
+
+      .private-mark {
+        padding: 6px 9px;
+        border: 1px solid #dbe3ee;
+        border-radius: 999px;
+        color: #64748b;
+        font-size: 9px;
+        letter-spacing: .13em;
+      }
+
+      h1 {
+        margin: 0;
+        color: #172033;
+        font-size: clamp(26px, 7vw, 34px);
+        letter-spacing: -.04em;
+      }
+
+      .subtitle {
+        margin: 8px 0 24px;
+        color: #5f6b7d;
+        font-size: 13px;
+        line-height: 1.5;
+      }
+
+      .card {
+        padding: 20px;
+        border: 1px solid #dfe6f0;
+        border-radius: 18px;
+        background: #fff;
+        box-shadow: 0 16px 48px rgba(31,41,55,.1);
+      }
+
+      .pin-label {
+        display: block;
+        margin-bottom: 10px;
+        color: #3f4d61;
+        font-size: 12px;
+        font-weight: 650;
+      }
+
+      .pin-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 92px;
+        gap: 10px;
+      }
+
+      .pin-input {
+        width: 100%;
+        min-height: 56px;
+        padding: 0 16px;
+        border: 1px solid #cbd5e1;
+        border-radius: 13px;
+        outline: none;
+        background: #f8fafc;
+        color: #172033;
+        font-size: 22px;
+        letter-spacing: .38em;
+        text-align: center;
+      }
+
+      .pin-input:focus { border-color: #5078d1; }
+
+      .unlock-button {
+        min-height: 56px;
+        border: 1px solid #c5d2e6;
+        border-radius: 13px;
+        background: #eaf0fb;
+        color: #23406f;
+        cursor: pointer;
+        font-size: 13px;
+        font-weight: 750;
+      }
+
+      .unlock-button:active { background: #dbe7f8; }
+
+      .gate-message, .security-note {
+        color: #64748b;
+        font-size: 11px;
+        line-height: 1.55;
+      }
+
+      .gate-message { min-height: 18px; margin: 12px 0 0; }
+      .gate-message[data-state="error"], .action-message[data-state="error"] { color: #b42318; }
+      .security-note { margin: 14px 0 0; }
+
+      .admin-panel[hidden], .pin-gate[hidden] { display: none; }
+
+      .section-title {
+        margin: 0 0 12px;
+        color: #52627a;
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: .12em;
+        text-transform: uppercase;
+      }
+
+      .connection-card {
+        display: flex;
+        align-items: center;
+        gap: 11px;
+        margin-bottom: 12px;
+        padding: 13px 15px;
+        border: 1px solid #e1e7f0;
+        border-radius: 14px;
+        background: #fff;
+      }
+
+      .connection-dot {
+        flex: 0 0 8px;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: #94a3b8;
+      }
+
+      .connection-card[data-state="connected"] .connection-dot { background: #16a34a; }
+      .connection-card[data-state="error"] .connection-dot { background: #dc2626; }
+
+      .connection-text {
+        color: #475569;
+        font-size: 11px;
+        line-height: 1.4;
+      }
+
+      .status-card {
+        margin-bottom: 24px;
+        padding: 17px 16px;
+        border: 1px solid #dce4ef;
+        border-radius: 15px;
+        background: #fff;
+      }
+
+      .mode-label {
+        margin: 0 0 6px;
+        color: #64748b;
+        font-size: 10px;
+        font-weight: 800;
+        letter-spacing: .15em;
+        text-transform: uppercase;
+      }
+
+      .mode-value {
+        margin: 0;
+        color: #162338;
+        font-size: 17px;
+        font-weight: 750;
+      }
+
+      .target-value {
+        margin: 7px 0 0;
+        color: #4b5c75;
+        font-size: 13px;
+      }
+
+      .mode-controls {
+        display: grid;
+        gap: 9px;
+        margin: -8px 0 24px;
+      }
+
+      .mode-row {
+        display: flex;
+        min-height: 76px;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 12px 13px;
+        border: 1px solid #dde5f0;
+        border-radius: 14px;
+        background: #fff;
+      }
+
+      .mode-name {
+        margin: 0;
+        color: #1f2c40;
+        font-size: 14px;
+        font-weight: 750;
+      }
+
+      .mode-description {
+        margin: 4px 0 0;
+        color: #62718a;
+        font-size: 11px;
+        line-height: 1.4;
+      }
+
+      .mode-toggle {
+        flex: 0 0 96px;
+        min-height: 52px;
+        border: 1px solid #cbd5e1;
+        border-radius: 12px;
+        background: #eef2f8;
+        color: #475569;
+        cursor: pointer;
+        font-size: 13px;
+        font-weight: 800;
+        touch-action: manipulation;
+      }
+
+      .mode-toggle[aria-pressed="true"] {
+        border-color: #86efac;
+        background: #f0fdf4;
+        color: #166534;
+      }
+
+      .rate-help {
+        margin: -5px 0 12px;
+        color: #53627a;
+        font-size: 11px;
+        line-height: 1.5;
+      }
+
+      .rate-list {
+        display: grid;
+        gap: 9px;
+      }
+
+      .rate-row {
+        padding: 12px 13px 10px;
+        border: 1px solid #dce4ef;
+        border-radius: 14px;
+        background: #fff;
+      }
+
+      .rate-heading {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        margin-bottom: 5px;
+      }
+
+      .rate-name {
+        min-width: 0;
+        overflow-wrap: anywhere;
+        color: #29374d;
+        font-size: 12px;
+        font-weight: 650;
+        line-height: 1.4;
+      }
+
+      .rate-heading-actions {
+        display: flex;
+        flex: 0 0 auto;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .rate-value {
+        min-width: 48px;
+        color: #172033;
+        font-size: 13px;
+        font-variant-numeric: tabular-nums;
+        font-weight: 800;
+        text-align: right;
+      }
+
+      .rate-lock {
+        min-width: 78px;
+        min-height: 38px;
+        padding: 0 8px;
+        border: 1px solid #d5deea;
+        border-radius: 10px;
+        background: #f1f5fa;
+        color: #53627a;
+        cursor: pointer;
+        font-size: 10px;
+        font-weight: 750;
+        touch-action: manipulation;
+      }
+
+      .rate-lock[aria-pressed="true"] {
+        border-color: #86efac;
+        background: #f0fdf4;
+        color: #166534;
+      }
+
+      .rate-slider {
+        display: block;
+        width: 100%;
+        min-height: 42px;
+        margin: 0;
+        accent-color: #4f74cc;
+        cursor: pointer;
+        touch-action: pan-y;
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      .rate-actions {
+        display: grid;
+        grid-template-columns: 1fr 112px;
+        gap: 9px;
+        margin-top: 11px;
+      }
+
+      .rate-reset-button, .rate-save-button {
+        min-height: 54px;
+        padding: 8px 10px;
+        border: 1px solid #d2dbe8;
+        border-radius: 13px;
+        background: #f3f6fb;
+        color: #334155;
+        cursor: pointer;
+        font-size: 12px;
+        font-weight: 750;
+        touch-action: manipulation;
+      }
+
+      .rate-save-button {
+        border-color: #2563eb;
+        background: #2563eb;
+        color: #fff;
+      }
+
+      .rate-total {
+        margin: 12px 2px 0;
+        color: #1f2c40;
+        font-size: 13px;
+        font-variant-numeric: tabular-nums;
+        font-weight: 800;
+        text-align: right;
+      }
+
+      .rate-message {
+        min-height: 18px;
+        margin: 8px 2px 0;
+        color: #53627a;
+        font-size: 11px;
+        line-height: 1.5;
+      }
+
+      .button-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 9px;
+      }
+
+      .items-empty {
+        grid-column: 1 / -1;
+        margin: 0;
+        padding: 18px 12px;
+        border: 1px dashed #cbd5e1;
+        border-radius: 14px;
+        color: #5d6b80;
+        font-size: 12px;
+        line-height: 1.5;
+        text-align: center;
+      }
+
+      .target-button {
+        min-height: 68px;
+        padding: 11px 12px;
+        border: 1px solid #dbe3ee;
+        border-radius: 14px;
+        background: #fff;
+        color: #27364b;
+        cursor: pointer;
+        font-size: 13px;
+        font-weight: 650;
+        line-height: 1.35;
+        text-align: left;
+        transition: border-color .15s ease, background .15s ease;
+        -webkit-tap-highlight-color: transparent;
+        touch-action: manipulation;
+      }
+
+      .target-button:active:not(:disabled) { background: #f0f5ff; }
+      .target-button[aria-pressed="true"] { border-color: #7b9ceb; background: #eef4ff; color: #234486; }
+
+      .normal-button {
+        width: 100%;
+        min-height: 64px;
+        margin-top: 16px;
+        border: 1px solid #fecaca;
+        border-radius: 15px;
+        background: #fff1f2;
+        color: #b42318;
+        cursor: pointer;
+        font-size: 15px;
+        font-weight: 800;
+        touch-action: manipulation;
+      }
+
+      .normal-button:active:not(:disabled) { background: #ffe4e6; }
+      button:disabled { cursor: not-allowed; opacity: .42; }
+
+      button:focus-visible, .pin-input:focus-visible {
+        outline: 2px solid #2563eb;
+        outline-offset: 3px;
+      }
+
+      .action-message {
+        min-height: 18px;
+        margin: 12px 2px 0;
+        color: #53627a;
+        font-size: 11px;
+        line-height: 1.5;
+      }
+
+      @media (max-width: 360px) {
+        .shell { padding-right: 14px; padding-left: 14px; }
+        .card { padding: 16px; }
+        .target-button { min-height: 72px; padding: 9px; font-size: 12px; }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="shell">
+      <header class="topline">
+        <span class="brand">SKYMARK</span>
+        <span class="private-mark">PRIVATE</span>
+      </header>
+
+      <section class="pin-gate" id="pinGate" aria-labelledby="pageTitle">
+        <h1 id="pageTitle">Admin</h1>
+        <p class="subtitle">ใส่ PIN 4 หลักเพื่อเปิดหน้าควบคุม</p>
+        <form class="card" id="pinForm">
+          <label class="pin-label" for="pinInput">รหัส PIN</label>
+          <div class="pin-row">
+            <input class="pin-input" id="pinInput" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="one-time-code" aria-describedby="pinMessage">
+            <button class="unlock-button" type="submit">เข้าใช้</button>
+          </div>
+          <p class="gate-message" id="pinMessage" aria-live="polite"></p>
+          <p class="security-note">PIN นี้ซ่อนหน้าควบคุมจากคนทั่วไปเท่านั้น ไม่ใช่การยืนยันตัวตนที่ปลอดภัยสำหรับ Firebase</p>
+        </form>
+      </section>
+
+      <section class="admin-panel" id="adminPanel" aria-labelledby="controlTitle" hidden>
+        <h1 id="controlTitle">ควบคุมวงล้อ</h1>
+        <p class="subtitle">เลือกบทลงโทษที่จะล็อกไว้สำหรับการหมุนครั้งถัดไป</p>
+
+        <div class="connection-card" id="connectionCard" data-state="offline" role="status" aria-live="polite">
+          <span class="connection-dot" aria-hidden="true"></span>
+          <span class="connection-text" id="connectionText">กำลังเตรียมการเชื่อมต่อ</span>
+        </div>
+
+        <section class="status-card" aria-label="สถานะปัจจุบัน">
+          <p class="mode-label">สถานะปัจจุบัน</p>
+          <p class="mode-value" id="modeValue">ยังไม่ทราบสถานะ</p>
+          <p class="target-value" id="targetValue">กำลังรอข้อมูลจาก Firebase</p>
+        </section>
+
+        <h2 class="section-title">โหมดพิเศษ</h2>
+        <div class="mode-controls">
+          <div class="mode-row">
+            <div>
+              <p class="mode-name">โหมดคูณ 2</p>
+              <p class="mode-description">ผลที่ได้ต้องทำ 2 ครั้ง</p>
+            </div>
+            <button class="mode-toggle" id="doubleModeToggle" type="button" aria-pressed="false">ปิด</button>
+          </div>
+          <div class="mode-row">
+            <div>
+              <p class="mode-name">โหมดกวน</p>
+              <p class="mode-description">แกล้งเกือบหยุด ก่อนลงผลจริง</p>
+            </div>
+            <button class="mode-toggle" id="trollModeToggle" type="button" aria-pressed="false">ปิด</button>
+          </div>
+        </div>
+
+        <h2 class="section-title">ปรับเรทการออก (%)</h2>
+        <p class="rate-help">ปรับเรทแล้วระบบจะเฉลี่ยช่องอื่นตามสัดส่วน รวมเป็น 100.0% เสมอ ช่องที่ล็อกคงค่าเดิม ยกเว้นตั้งช่องเป้าหมายเป็น 100%</p>
+        <div class="rate-list" id="rateList"></div>
+        <div class="rate-actions">
+          <button class="rate-reset-button" id="equalWeightsButton" type="button">รีเซ็ตเรทเท่ากันทุกช่อง</button>
+          <button class="rate-save-button" id="saveWeightsButton" type="button">บันทึกเรท</button>
+        </div>
+        <p class="rate-total" id="rateTotal" aria-live="polite">รวม 100.0%</p>
+        <p class="rate-message" id="rateMessage" role="status" aria-live="polite"></p>
+
+        <h2 class="section-title">ล็อกผลครั้งถัดไป</h2>
+        <div class="button-grid" id="targetButtons"></div>
+        <button class="normal-button" id="normalButton" type="button">รีเซ็ตเป็นสุ่มปกติ</button>
+        <p class="action-message" id="actionMessage" aria-live="polite"></p>
+      </section>
+    </main>
+
+    <script type="module">
+      const ADMIN_PIN = "1234";
+      const firebaseConfig = {
+  apiKey: "AIzaSyDQVCCFuWldGVOaGNx1Pag15hK8CGIT7f8",
+  authDomain: "lucky-wheel-5478a.firebaseapp.com",
+  databaseURL: "https://lucky-wheel-5478a-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "lucky-wheel-5478a",
+  storageBucket: "lucky-wheel-5478a.firebasestorage.app",
+  messagingSenderId: "18250777887",
+  appId: "1:18250777887:web:f2039a7cfb549b2c4f5c2a",
+  measurementId: "G-607DMG0221"
+};
+
+      const pinForm = document.querySelector("#pinForm");
+      const pinInput = document.querySelector("#pinInput");
+      const pinMessage = document.querySelector("#pinMessage");
+      const pinGate = document.querySelector("#pinGate");
+      const adminPanel = document.querySelector("#adminPanel");
+      const connectionCard = document.querySelector("#connectionCard");
+      const connectionText = document.querySelector("#connectionText");
+      const modeValue = document.querySelector("#modeValue");
+      const targetValue = document.querySelector("#targetValue");
+      const targetButtons = document.querySelector("#targetButtons");
+      const rateList = document.querySelector("#rateList");
+      const rateTotal = document.querySelector("#rateTotal");
+      const rateMessage = document.querySelector("#rateMessage");
+      const equalWeightsButton = document.querySelector("#equalWeightsButton");
+      const saveWeightsButton = document.querySelector("#saveWeightsButton");
+      const doubleModeToggle = document.querySelector("#doubleModeToggle");
+      const trollModeToggle = document.querySelector("#trollModeToggle");
+      const normalButton = document.querySelector("#normalButton");
+      const actionMessage = document.querySelector("#actionMessage");
+
+      let database;
+      let wheelStateRef;
+      let wheelWeightsRef;
+      let wheelItems = [];
+      let databaseReady = false;
+      let wheelStateReady = false;
+      let wheelItemsReady = false;
+      let weightsReady = false;
+      let wheelItemsLoaded = false;
+      let writing = false;
+      let savingWeights = false;
+      let reconcileAfterWrite = false;
+      let pendingWeightSave = false;
+      let weightsSnapshotLoaded = false;
+      let latestWeightSnapshot = null;
+      let currentWheelMode = "normal";
+      let currentTargetIndex = null;
+      let currentTargetId = null;
+      let doubleModeEnabled = false;
+      let trollModeEnabled = false;
+      let weightUnits = [];
+      const lockedWeightIds = new Set();
+
+      function renderOptions() {
+        const buttons = wheelItems.map((item, index) => {
+          const button = document.createElement("button");
+          button.className = "target-button";
+          button.type = "button";
+          button.textContent = `${String(index + 1).padStart(2, "0")} · ${item.label}`;
+          button.setAttribute("aria-pressed", String(currentTargetIndex === index));
+          button.addEventListener("click", () => writeWheelState(
+            { mode: "rigged", targetIndex: index, targetId: item.id },
+            `ส่งคำสั่งล็อกผล: ${item.label}`,
+          ));
+          return button;
+        });
+
+        if (!buttons.length) {
+          const emptyMessage = document.createElement("p");
+          emptyMessage.className = "items-empty";
+          emptyMessage.textContent = wheelItemsLoaded
+            ? "วงล้อยังไม่มีรายการให้ล็อกผล"
+            : "กำลังรอรายการจากหน้าวงล้อ";
+          buttons.push(emptyMessage);
+        }
+
+        targetButtons.replaceChildren(...buttons);
+        syncButtons();
+      }
+
+      function syncButtons() {
+        const disabled = !databaseReady || writing || savingWeights;
+        targetButtons.querySelectorAll("button").forEach((button, index) => {
+          button.disabled = disabled;
+          button.setAttribute("aria-pressed", String(currentTargetIndex === index));
+        });
+        [doubleModeToggle, trollModeToggle].forEach((button) => {
+          button.disabled = disabled;
+        });
+        doubleModeToggle.setAttribute("aria-pressed", String(doubleModeEnabled));
+        doubleModeToggle.textContent = doubleModeEnabled ? "เปิดอยู่" : "ปิด";
+        trollModeToggle.setAttribute("aria-pressed", String(trollModeEnabled));
+        trollModeToggle.textContent = trollModeEnabled ? "เปิดอยู่" : "ปิด";
+        normalButton.disabled = disabled;
+        rateList.querySelectorAll(".rate-row").forEach((row) => {
+          const locked = lockedWeightIds.has(row.dataset.itemId);
+          row.querySelector(".rate-slider").disabled = disabled || locked;
+          row.querySelector(".rate-lock").disabled = disabled;
+          row.querySelector(".rate-lock").setAttribute("aria-pressed", String(locked));
+          row.querySelector(".rate-lock").textContent = locked ? "ปลดล็อก" : "ล็อกเรท";
+        });
+        equalWeightsButton.disabled = disabled;
+        saveWeightsButton.disabled = disabled || wheelItems.length === 0;
+      }
+
+      function showConnection(state, message) {
+        connectionCard.dataset.state = state;
+        connectionText.textContent = message;
+      }
+
+      function normalizeWheelItems(value) {
+        let entries;
+        if (Array.isArray(value)) {
+          entries = value;
+        } else if (value && typeof value === "object") {
+          const keyedEntries = Object.entries(value);
+          if (keyedEntries.some(([key]) => !/^\d+$/.test(key))) return [];
+          keyedEntries.sort((left, right) => Number(left[0]) - Number(right[0]));
+          if (keyedEntries.some(([key], index) => Number(key) !== index)) return [];
+          entries = keyedEntries.map(([, item]) => item);
+        } else {
+          return [];
+        }
+
+        const legacyOccurrences = new Map();
+        const items = entries.map((entry) => {
+          if (typeof entry === "string" && entry.trim()) {
+            const label = entry.trim();
+            const occurrence = legacyOccurrences.get(label) ?? 0;
+            legacyOccurrences.set(label, occurrence + 1);
+            return { id: `legacy-${label}-${occurrence}`, label };
+          }
+          if (entry && typeof entry === "object"
+            && typeof entry.id === "string" && entry.id
+            && typeof entry.label === "string" && entry.label.trim()) {
+            return { id: entry.id, label: entry.label.trim() };
+          }
+          return null;
+        });
+
+        if (items.some((item) => item === null)
+          || new Set(items.map((item) => item.id)).size !== items.length) {
+          return [];
+        }
+        return items;
+      }
+
+      function equalWeightUnits(count) {
+        if (!count) return [];
+        const base = Math.floor(1000 / count);
+        const remainder = 1000 % count;
+        return Array.from({ length: count }, (_, index) => base + (index < remainder ? 1 : 0));
+      }
+
+      function normalizeWeightUnits(value) {
+        if (value === null && wheelItems.length === 0) return [];
+
+        let entries;
+        if (Array.isArray(value)) {
+          entries = value;
+        } else if (value && typeof value === "object") {
+          const keyedEntries = Object.entries(value);
+          if (keyedEntries.some(([key]) => !/^\d+$/.test(key))) return null;
+          keyedEntries.sort((left, right) => Number(left[0]) - Number(right[0]));
+          if (keyedEntries.some(([key], index) => Number(key) !== index)) return null;
+          entries = keyedEntries.map(([, item]) => item);
+        } else {
+          return null;
+        }
+
+        if (entries.length !== wheelItems.length) return null;
+        if (!entries.length) return [];
+        const values = entries.map((entry, index) => {
+          const percent = typeof entry === "number" ? entry : entry?.percent;
+          const id = typeof entry === "number" ? wheelItems[index].id : entry?.id;
+          if (id !== wheelItems[index].id || !Number.isFinite(percent)
+            || percent < 0 || percent > 100) {
+            return null;
+          }
+          return Math.round(percent * 10);
+        });
+
+        if (values.some((value) => value === null)
+          || values.reduce((total, value) => total + value, 0) !== 1000) {
+          return null;
+        }
+        return values;
+      }
+
+      function renderRateControls() {
+        const rows = wheelItems.map((item, index) => {
+          const row = document.createElement("div");
+          row.className = "rate-row";
+          row.dataset.itemId = item.id;
+
+          const heading = document.createElement("div");
+          heading.className = "rate-heading";
+          const name = document.createElement("span");
+          name.className = "rate-name";
+          name.textContent = `${String(index + 1).padStart(2, "0")} · ${item.label}`;
+          const actions = document.createElement("div");
+          actions.className = "rate-heading-actions";
+          const value = document.createElement("output");
+          value.className = "rate-value";
+          value.dataset.role = "rate-value";
+          const lockButton = document.createElement("button");
+          lockButton.className = "rate-lock";
+          lockButton.type = "button";
+          lockButton.addEventListener("click", () => {
+            if (lockedWeightIds.has(item.id)) lockedWeightIds.delete(item.id);
+            else lockedWeightIds.add(item.id);
+            syncButtons();
+          });
+          actions.append(value, lockButton);
+          heading.append(name, actions);
+
+          const slider = document.createElement("input");
+          slider.className = "rate-slider";
+          slider.type = "range";
+          slider.min = "0";
+          slider.max = "100";
+          slider.step = "0.1";
+          slider.dataset.role = "rate-slider";
+          slider.setAttribute("aria-label", `เรทการออก ${item.label}`);
+          slider.addEventListener("input", () => adjustWeight(item.id, Number(slider.value)));
+          slider.addEventListener("change", () => saveWeights("บันทึกเรทแล้ว"));
+          row.append(heading, slider);
+          return row;
+        });
+        rateList.replaceChildren(...rows);
+        refreshRateControls();
+        syncButtons();
+      }
+
+      function refreshRateControls() {
+        rateList.querySelectorAll(".rate-row").forEach((row) => {
+          const index = wheelItems.findIndex((item) => item.id === row.dataset.itemId);
+          if (index === -1) return;
+          const value = weightUnits[index] ?? 0;
+          row.querySelector(".rate-slider").value = String(value / 10);
+          row.querySelector(".rate-value").textContent = `${(value / 10).toFixed(1)}%`;
+        });
+        const total = weightUnits.reduce((sum, value) => sum + value, 0);
+        rateTotal.textContent = `รวม ${(total / 10).toFixed(1)}%`;
+        rateTotal.dataset.valid = String(wheelItems.length === 0 || total === 1000);
+      }
+
+      function distributeUnits(total, indices, previousUnits) {
+        if (!indices.length) return;
+        const previousTotal = indices.reduce((sum, index) => sum + previousUnits[index], 0);
+        if (!previousTotal) {
+          const base = Math.floor(total / indices.length);
+          const remainder = total % indices.length;
+          indices.forEach((index, order) => {
+            weightUnits[index] = base + (order < remainder ? 1 : 0);
+          });
+          return;
+        }
+
+        const allocations = indices.map((index) => {
+          const numerator = total * previousUnits[index];
+          return {
+            index,
+            units: Math.floor(numerator / previousTotal),
+            remainder: numerator % previousTotal,
+          };
+        });
+        let undistributed = total - allocations.reduce((sum, allocation) => sum + allocation.units, 0);
+        allocations.sort((left, right) => right.remainder - left.remainder || left.index - right.index);
+        for (let index = 0; index < undistributed; index += 1) {
+          allocations[index].units += 1;
+        }
+        allocations.forEach(({ index, units }) => {
+          weightUnits[index] = units;
+        });
+      }
+
+      function adjustWeight(itemId, requestedPercent) {
+        const targetIndex = wheelItems.findIndex((item) => item.id === itemId);
+        if (targetIndex === -1 || lockedWeightIds.has(itemId)) return;
+
+        const previousUnits = [...weightUnits];
+        const requestedUnits = Math.max(0, Math.min(1000, Math.round(requestedPercent * 10)));
+        if (requestedUnits === 1000) {
+          weightUnits = wheelItems.map((_, index) => index === targetIndex ? 1000 : 0);
+          rateMessage.dataset.state = "pending";
+          rateMessage.textContent = "ตั้งช่องเป้าหมายเป็น 100% และปรับช่องอื่นเป็น 0%";
+          refreshRateControls();
+          return;
+        }
+
+        const lockedIndices = wheelItems
+          .map((item, index) => lockedWeightIds.has(item.id) ? index : -1)
+          .filter((index) => index !== -1 && index !== targetIndex);
+        const lockedTotal = lockedIndices.reduce((sum, index) => sum + previousUnits[index], 0);
+        const available = 1000 - lockedTotal;
+        const otherIndices = wheelItems
+          .map((item, index) => !lockedWeightIds.has(item.id) && index !== targetIndex ? index : -1)
+          .filter((index) => index !== -1);
+        const targetUnits = otherIndices.length ? Math.min(requestedUnits, available) : available;
+        weightUnits[targetIndex] = targetUnits;
+        distributeUnits(available - targetUnits, otherIndices, previousUnits);
+        rateMessage.dataset.state = "pending";
+        rateMessage.textContent = requestedUnits > available
+          ? "มีช่องที่ล็อกอยู่ จึงจำกัดเรทตามส่วนที่เหลือ"
+          : "ปรับแล้ว · ปล่อยแถบเลื่อนเพื่อบันทึก";
+        refreshRateControls();
+      }
+
+      function handleWeightSnapshot(value) {
+        weightsSnapshotLoaded = true;
+        latestWeightSnapshot = value;
+        if (!wheelItemsLoaded) return;
+
+        const parsed = normalizeWeightUnits(value);
+        if (parsed) {
+          weightUnits = parsed;
+          renderRateControls();
+          return;
+        }
+
+        weightUnits = equalWeightUnits(wheelItems.length);
+        renderRateControls();
+        if (wheelItems.length) {
+          void saveWeights("ปรับเรทให้สมดุล 100.0% แล้ว");
+        }
+      }
+
+      function persistEqualWeights() {
+        weightUnits = equalWeightUnits(wheelItems.length);
+        refreshRateControls();
+        if (wheelItems.length) {
+          void saveWeights("รีเซ็ตเรทให้เท่ากันแล้ว");
+        }
+      }
+
+      async function saveWeights(successMessage) {
+        if (!databaseReady || savingWeights || !wheelWeightsRef || !wheelItems.length) {
+          if ((!databaseReady || savingWeights) && wheelItems.length) pendingWeightSave = true;
+          return;
+        }
+
+        savingWeights = true;
+        rateMessage.dataset.state = "pending";
+        rateMessage.textContent = "กำลังบันทึกเรท...";
+        syncButtons();
+        const payload = wheelItems.map((item, index) => ({
+          id: item.id,
+          percent: (weightUnits[index] ?? 0) / 10,
+        }));
+
+        try {
+          const { set } = await import("https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js");
+          await set(wheelWeightsRef, payload);
+          rateMessage.dataset.state = "success";
+          rateMessage.textContent = successMessage;
+        } catch (error) {
+          rateMessage.dataset.state = "error";
+          rateMessage.textContent = `บันทึกเรทไม่สำเร็จ: ${error.message}`;
+        } finally {
+          savingWeights = false;
+          syncButtons();
+          if (pendingWeightSave) {
+            pendingWeightSave = false;
+            void saveWeights("บันทึกเรทที่ปรับไว้แล้ว");
+          }
+        }
+      }
+
+      function updateDatabaseReadiness() {
+        databaseReady = wheelStateReady && wheelItemsReady && weightsReady;
+        if (databaseReady) {
+          showConnection("connected", "เชื่อมต่อ Firebase Realtime Database แล้ว");
+        }
+        syncButtons();
+        if (databaseReady && pendingWeightSave && !savingWeights) {
+          pendingWeightSave = false;
+          void saveWeights("บันทึกเรทที่ปรับไว้แล้ว");
+        }
+      }
+
+      function reconcileLockedTarget() {
+        if (!wheelItemsLoaded || currentWheelMode !== "rigged") return;
+        if (writing) {
+          reconcileAfterWrite = true;
+          return;
+        }
+
+        const targetItem = currentTargetId
+          ? wheelItems.find((item) => item.id === currentTargetId)
+          : wheelItems[currentTargetIndex];
+
+        if (!targetItem) {
+          modeValue.textContent = "ไม่พบช่องที่ล็อก";
+          targetValue.textContent = "กำลังรีเซ็ตเป็นสุ่มปกติ";
+          void writeWheelState(
+            { mode: "normal", targetIndex: null, targetId: null },
+            "ช่องที่ล็อกถูกลบหรือไม่มีในวงล้อ จึงรีเซ็ตเป็นสุ่มปกติแล้ว",
+          );
+          return;
+        }
+
+        const previousIndex = currentTargetIndex;
+        const previousId = currentTargetId;
+        const targetIndex = wheelItems.indexOf(targetItem);
+        currentTargetIndex = targetIndex;
+        currentTargetId = targetItem.id;
+        modeValue.textContent = "ล็อกผล (Rigged)";
+        targetValue.textContent = `ล็อกช่อง ${targetIndex + 1}: ${targetItem.label}`;
+        syncButtons();
+
+        if (targetIndex !== previousIndex || previousId !== targetItem.id) {
+          void writeWheelState(
+            { mode: "rigged", targetIndex, targetId: targetItem.id },
+            `อัปเดตช่องที่ล็อกตามรายการล่าสุด: ${targetItem.label}`,
+          );
+        }
+      }
+
+      function renderWheelItems(value) {
+        const isFirstSnapshot = !wheelItemsLoaded;
+        const nextItems = normalizeWheelItems(value);
+        const hasChanged = !isFirstSnapshot
+          && (wheelItems.length !== nextItems.length
+            || wheelItems.some((item, index) => item.id !== nextItems[index]?.id));
+        const nextItemIds = new Set(nextItems.map((item) => item.id));
+        for (const id of lockedWeightIds) {
+          if (!nextItemIds.has(id)) lockedWeightIds.delete(id);
+        }
+
+        wheelItems = nextItems;
+        wheelItemsLoaded = true;
+        renderOptions();
+        if (isFirstSnapshot) {
+          weightUnits = equalWeightUnits(wheelItems.length);
+          if (weightsSnapshotLoaded) handleWeightSnapshot(latestWeightSnapshot);
+          else renderRateControls();
+        } else if (hasChanged) {
+          weightUnits = equalWeightUnits(wheelItems.length);
+          renderRateControls();
+          if (wheelItems.length) {
+            void saveWeights("รายการช่องเปลี่ยน จึงปรับเรทให้สมดุล 100.0% แล้ว");
+          }
+        } else {
+          renderRateControls();
+        }
+        reconcileLockedTarget();
+      }
+
+      function renderWheelState(value) {
+        if (value === null) {
+          value = { mode: "normal" };
+        }
+
+        if (typeof value !== "object" || Array.isArray(value)) {
+          modeValue.textContent = "สถานะไม่ถูกต้อง";
+          targetValue.textContent = "ข้อมูล wheelState ไม่ใช่ object";
+          currentTargetIndex = null;
+          currentTargetId = null;
+          currentWheelMode = "normal";
+          doubleModeEnabled = false;
+          trollModeEnabled = false;
+          syncButtons();
+          return;
+        }
+
+        doubleModeEnabled = value.doubleMode === true;
+        trollModeEnabled = value.trollMode === true;
+
+        if (value.mode === "normal" || value.mode === undefined) {
+          currentWheelMode = "normal";
+          modeValue.textContent = "สุ่มปกติ (Normal)";
+          targetValue.textContent = "ล็อกช่อง: ไม่มี";
+          currentTargetIndex = null;
+          currentTargetId = null;
+        } else if (value.mode === "rigged") {
+          currentWheelMode = "rigged";
+          modeValue.textContent = "ล็อกผล (Rigged)";
+          currentTargetIndex = value.targetIndex;
+          currentTargetId = typeof value.targetId === "string" ? value.targetId : null;
+          targetValue.textContent = wheelItemsLoaded
+            ? "กำลังตรวจสอบช่องที่ล็อก"
+            : "กำลังรอรายการช่องจากวงล้อ";
+        } else {
+          currentWheelMode = "normal";
+          modeValue.textContent = "สถานะไม่ถูกต้อง";
+          targetValue.textContent = `ไม่รู้จัก mode: ${String(value.mode)}`;
+          currentTargetIndex = null;
+          currentTargetId = null;
+        }
+
+        syncButtons();
+        reconcileLockedTarget();
+      }
+
+      async function writeWheelState(value, successMessage) {
+        if (!databaseReady || writing) return;
+        writing = true;
+        actionMessage.dataset.state = "pending";
+        actionMessage.textContent = "กำลังส่งคำสั่ง...";
+        syncButtons();
+
+        try {
+          const { update } = await import("https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js");
+          await update(wheelStateRef, value);
+          actionMessage.dataset.state = "success";
+          actionMessage.textContent = successMessage;
+        } catch (error) {
+          actionMessage.dataset.state = "error";
+          actionMessage.textContent = `ส่งคำสั่งไม่สำเร็จ: ${error.message}`;
+        } finally {
+          writing = false;
+          syncButtons();
+          if (reconcileAfterWrite) {
+            reconcileAfterWrite = false;
+            reconcileLockedTarget();
+          }
+        }
+      }
+
+      async function connectFirebase() {
+        const isConfigured = Object.values(firebaseConfig).every((value) => value.trim());
+        if (!isConfigured) {
+          showConnection("error", "ยังไม่ได้ใส่ firebaseConfig");
+          modeValue.textContent = "ยังไม่เชื่อมต่อ";
+          targetValue.textContent = "กรอก config ก่อนใช้งาน";
+          syncButtons();
+          return;
+        }
+
+        try {
+          const [{ initializeApp }, { getDatabase, ref, onValue }] = await Promise.all([
+            import("https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js"),
+            import("https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js"),
+          ]);
+          const app = initializeApp(firebaseConfig);
+          database = getDatabase(app);
+          wheelStateRef = ref(database, "wheelState");
+          wheelWeightsRef = ref(database, "wheelConfig/weights");
+          onValue(wheelStateRef, (snapshot) => {
+            wheelStateReady = true;
+            updateDatabaseReadiness();
+            renderWheelState(snapshot.val());
+          }, (error) => {
+            wheelStateReady = false;
+            updateDatabaseReadiness();
+            showConnection("error", `อ่าน wheelState ไม่สำเร็จ: ${error.message}`);
+          });
+          onValue(ref(database, "wheelConfig/items"), (snapshot) => {
+            wheelItemsReady = true;
+            updateDatabaseReadiness();
+            renderWheelItems(snapshot.val());
+          }, (error) => {
+            wheelItemsReady = false;
+            updateDatabaseReadiness();
+            showConnection("error", `อ่านรายการช่องไม่สำเร็จ: ${error.message}`);
+          });
+          onValue(wheelWeightsRef, (snapshot) => {
+            weightsReady = true;
+            updateDatabaseReadiness();
+            handleWeightSnapshot(snapshot.val());
+          }, (error) => {
+            weightsReady = false;
+            updateDatabaseReadiness();
+            showConnection("error", `อ่านเรทช่องไม่สำเร็จ: ${error.message}`);
+          });
+        } catch (error) {
+          databaseReady = false;
+          showConnection("error", `เชื่อมต่อ Firebase ไม่สำเร็จ: ${error.message}`);
+          modeValue.textContent = "เชื่อมต่อไม่ได้";
+          targetValue.textContent = "ตรวจสอบ config และการเชื่อมต่อ";
+          syncButtons();
+        }
+      }
+
+      pinForm.addEventListener("submit", (event) => {
+        event.preventDefault();
+        if (!/^\d{4}$/.test(pinInput.value)) {
+          pinMessage.dataset.state = "error";
+          pinMessage.textContent = "กรุณาใส่ PIN ตัวเลข 4 หลัก";
+          pinInput.focus();
+          return;
+        }
+
+        if (pinInput.value !== ADMIN_PIN) {
+          pinMessage.dataset.state = "error";
+          pinMessage.textContent = "PIN ไม่ถูกต้อง";
+          pinInput.value = "";
+          pinInput.focus();
+          return;
+        }
+
+        pinGate.hidden = true;
+        adminPanel.hidden = false;
+        connectFirebase();
+      });
+
+      normalButton.addEventListener("click", () => writeWheelState(
+        { mode: "normal", targetIndex: null, targetId: null },
+        "ส่งคำสั่งรีเซ็ตเป็นสุ่มปกติแล้ว",
+      ));
+      equalWeightsButton.addEventListener("click", () => {
+        lockedWeightIds.clear();
+        persistEqualWeights();
+      });
+      saveWeightsButton.addEventListener("click", () => saveWeights("บันทึกเรทแล้ว"));
+      doubleModeToggle.addEventListener("click", () => {
+        const enabled = !doubleModeEnabled;
+        writeWheelState(
+          { doubleMode: enabled },
+          `โหมดคูณ 2${enabled ? "เปิด" : "ปิด"}แล้ว`,
+        );
+      });
+      trollModeToggle.addEventListener("click", () => {
+        const enabled = !trollModeEnabled;
+        writeWheelState(
+          { trollMode: enabled },
+          `โหมดกวน${enabled ? "เปิด" : "ปิด"}แล้ว`,
+        );
+      });
+
+      renderOptions();
+      renderRateControls();
+      syncButtons();
+    </script>
+  </body>
+</html>
