@@ -78,7 +78,7 @@
         border: 1px solid #dfe6f0;
         border-radius: 18px;
         background: #fff;
-        box-shadow: 0 16px 48px rgba(31,41,55,.1);
+        box-shadow: 0 2px 8px rgba(31,41,55,.06);
       }
 
       .pin-label {
@@ -410,7 +410,6 @@
         font-weight: 650;
         line-height: 1.35;
         text-align: left;
-        transition: border-color .15s ease, background .15s ease;
         -webkit-tap-highlight-color: transparent;
         touch-action: manipulation;
       }
@@ -452,6 +451,10 @@
         .shell { padding-right: 14px; padding-left: 14px; }
         .card { padding: 16px; }
         .target-button { min-height: 72px; padding: 9px; font-size: 12px; }
+      }
+
+      @media (max-width: 760px) {
+        .card, .target-button { box-shadow: none; }
       }
 
       @media (prefers-reduced-motion: reduce) {
@@ -585,32 +588,112 @@
       let trollModeEnabled = false;
       let weightUnits = [];
       const lockedWeightIds = new Set();
+      let firebaseRenderTimer = 0;
+      let firebaseRenderFrame = 0;
+      let firebaseRenderFallbackTimer = 0;
+      let pendingWheelItemsSnapshot;
+      let hasPendingWheelItemsSnapshot = false;
+      let pendingWheelWeightsSnapshot;
+      let hasPendingWheelWeightsSnapshot = false;
+
+      function reconcileChildren(container, desiredChildren) {
+        desiredChildren.forEach((child, index) => {
+          const currentChild = container.children[index];
+          if (currentChild !== child) container.insertBefore(child, currentChild ?? null);
+        });
+        while (container.children.length > desiredChildren.length) {
+          container.lastElementChild.remove();
+        }
+      }
+
+      function flushFirebaseRender() {
+        window.clearTimeout(firebaseRenderFallbackTimer);
+        window.cancelAnimationFrame(firebaseRenderFrame);
+        firebaseRenderFrame = 0;
+        firebaseRenderFallbackTimer = 0;
+        const shouldRenderItems = hasPendingWheelItemsSnapshot;
+        const itemsSnapshot = pendingWheelItemsSnapshot;
+        const shouldRenderWeights = hasPendingWheelWeightsSnapshot;
+        const weightsSnapshot = pendingWheelWeightsSnapshot;
+        hasPendingWheelItemsSnapshot = false;
+        hasPendingWheelWeightsSnapshot = false;
+
+        if (shouldRenderItems) renderWheelItems(itemsSnapshot, shouldRenderWeights);
+        if (shouldRenderWeights) handleWeightSnapshot(weightsSnapshot);
+      }
+
+      function scheduleFirebaseRender(kind, value) {
+        if (kind === "items") {
+          pendingWheelItemsSnapshot = value;
+          hasPendingWheelItemsSnapshot = true;
+        } else {
+          pendingWheelWeightsSnapshot = value;
+          hasPendingWheelWeightsSnapshot = true;
+          latestWeightSnapshot = value;
+          weightsSnapshotLoaded = true;
+        }
+
+        window.clearTimeout(firebaseRenderTimer);
+        window.cancelAnimationFrame(firebaseRenderFrame);
+        window.clearTimeout(firebaseRenderFallbackTimer);
+        firebaseRenderTimer = window.setTimeout(() => {
+          firebaseRenderTimer = 0;
+          firebaseRenderFrame = window.requestAnimationFrame(flushFirebaseRender);
+          firebaseRenderFallbackTimer = window.setTimeout(flushFirebaseRender, 100);
+        }, 120);
+      }
+
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState !== "visible" || firebaseRenderTimer
+          || (!hasPendingWheelItemsSnapshot && !hasPendingWheelWeightsSnapshot)) {
+          return;
+        }
+        window.cancelAnimationFrame(firebaseRenderFrame);
+        window.clearTimeout(firebaseRenderFallbackTimer);
+        firebaseRenderFrame = window.requestAnimationFrame(flushFirebaseRender);
+        firebaseRenderFallbackTimer = window.setTimeout(flushFirebaseRender, 100);
+      });
 
       function renderOptions() {
+        const existingButtons = new Map(
+          Array.from(targetButtons.querySelectorAll(".target-button"), (button) => [button.dataset.itemId, button]),
+        );
         const buttons = wheelItems.map((item, index) => {
-          const button = document.createElement("button");
-          button.className = "target-button";
-          button.type = "button";
-          button.textContent = `${String(index + 1).padStart(2, "0")} · ${item.label}`;
+          let button = existingButtons.get(item.id);
+          if (!button) {
+            button = document.createElement("button");
+            button.className = "target-button";
+            button.type = "button";
+            button.dataset.itemId = item.id;
+            button.addEventListener("click", () => {
+              const targetIndex = wheelItems.findIndex((wheelItem) => wheelItem.id === button.dataset.itemId);
+              const targetItem = wheelItems[targetIndex];
+              if (!targetItem) return;
+              writeWheelState(
+                { mode: "rigged", targetIndex, targetId: targetItem.id },
+                `ส่งคำสั่งล็อกผล: ${targetItem.label}`,
+              );
+            });
+          }
+          const label = `${String(index + 1).padStart(2, "0")} · ${item.label}`;
+          if (button.textContent !== label) button.textContent = label;
           button.setAttribute("aria-pressed", String(currentTargetIndex === index));
-          button.addEventListener("click", () => writeWheelState(
-            { mode: "rigged", targetIndex: index, targetId: item.id },
-            `ส่งคำสั่งล็อกผล: ${item.label}`,
-          ));
           return button;
         });
 
         if (!buttons.length) {
-          const emptyMessage = document.createElement("p");
-          emptyMessage.className = "items-empty";
+          let emptyMessage = targetButtons.querySelector(".items-empty");
+          if (!emptyMessage) {
+            emptyMessage = document.createElement("p");
+            emptyMessage.className = "items-empty";
+          }
           emptyMessage.textContent = wheelItemsLoaded
             ? "วงล้อยังไม่มีรายการให้ล็อกผล"
             : "กำลังรอรายการจากหน้าวงล้อ";
           buttons.push(emptyMessage);
         }
 
-        targetButtons.replaceChildren(...buttons);
-        syncButtons();
+        reconcileChildren(targetButtons, buttons);
       }
 
       function syncButtons() {
@@ -722,62 +805,80 @@
         return values;
       }
 
+      function createRateRow(item) {
+        const row = document.createElement("div");
+        row.className = "rate-row";
+        row.dataset.itemId = item.id;
+
+        const heading = document.createElement("div");
+        heading.className = "rate-heading";
+        const name = document.createElement("span");
+        name.className = "rate-name";
+        const actions = document.createElement("div");
+        actions.className = "rate-heading-actions";
+        const value = document.createElement("output");
+        value.className = "rate-value";
+        value.dataset.role = "rate-value";
+        const lockButton = document.createElement("button");
+        lockButton.className = "rate-lock";
+        lockButton.type = "button";
+        lockButton.addEventListener("click", () => {
+          if (lockedWeightIds.has(item.id)) lockedWeightIds.delete(item.id);
+          else lockedWeightIds.add(item.id);
+          syncButtons();
+        });
+        actions.append(value, lockButton);
+        heading.append(name, actions);
+
+        const slider = document.createElement("input");
+        slider.className = "rate-slider";
+        slider.type = "range";
+        slider.min = "0";
+        slider.max = "100";
+        slider.step = "0.1";
+        slider.dataset.role = "rate-slider";
+        slider.addEventListener("input", () => adjustWeight(item.id, Number(slider.value)));
+        slider.addEventListener("change", () => saveWeights("บันทึกเรทแล้ว"));
+        row.append(heading, slider);
+        return row;
+      }
+
       function renderRateControls() {
+        const existingRows = new Map(
+          Array.from(rateList.querySelectorAll(".rate-row"), (row) => [row.dataset.itemId, row]),
+        );
         const rows = wheelItems.map((item, index) => {
-          const row = document.createElement("div");
-          row.className = "rate-row";
-          row.dataset.itemId = item.id;
-
-          const heading = document.createElement("div");
-          heading.className = "rate-heading";
-          const name = document.createElement("span");
-          name.className = "rate-name";
-          name.textContent = `${String(index + 1).padStart(2, "0")} · ${item.label}`;
-          const actions = document.createElement("div");
-          actions.className = "rate-heading-actions";
-          const value = document.createElement("output");
-          value.className = "rate-value";
-          value.dataset.role = "rate-value";
-          const lockButton = document.createElement("button");
-          lockButton.className = "rate-lock";
-          lockButton.type = "button";
-          lockButton.addEventListener("click", () => {
-            if (lockedWeightIds.has(item.id)) lockedWeightIds.delete(item.id);
-            else lockedWeightIds.add(item.id);
-            syncButtons();
-          });
-          actions.append(value, lockButton);
-          heading.append(name, actions);
-
-          const slider = document.createElement("input");
-          slider.className = "rate-slider";
-          slider.type = "range";
-          slider.min = "0";
-          slider.max = "100";
-          slider.step = "0.1";
-          slider.dataset.role = "rate-slider";
+          const row = existingRows.get(item.id) ?? createRateRow(item);
+          const label = `${String(index + 1).padStart(2, "0")} · ${item.label}`;
+          const name = row.querySelector(".rate-name");
+          if (name.textContent !== label) name.textContent = label;
+          const slider = row.querySelector(".rate-slider");
           slider.setAttribute("aria-label", `เรทการออก ${item.label}`);
-          slider.addEventListener("input", () => adjustWeight(item.id, Number(slider.value)));
-          slider.addEventListener("change", () => saveWeights("บันทึกเรทแล้ว"));
-          row.append(heading, slider);
           return row;
         });
-        rateList.replaceChildren(...rows);
+        reconcileChildren(rateList, rows);
         refreshRateControls();
         syncButtons();
       }
 
       function refreshRateControls() {
+        const indexById = new Map(wheelItems.map((item, index) => [item.id, index]));
         rateList.querySelectorAll(".rate-row").forEach((row) => {
-          const index = wheelItems.findIndex((item) => item.id === row.dataset.itemId);
-          if (index === -1) return;
+          const index = indexById.get(row.dataset.itemId);
+          if (index === undefined) return;
           const value = weightUnits[index] ?? 0;
-          row.querySelector(".rate-slider").value = String(value / 10);
-          row.querySelector(".rate-value").textContent = `${(value / 10).toFixed(1)}%`;
+          const sliderValue = String(value / 10);
+          const slider = row.querySelector(".rate-slider");
+          if (slider.value !== sliderValue) slider.value = sliderValue;
+          const formattedValue = `${(value / 10).toFixed(1)}%`;
+          const output = row.querySelector(".rate-value");
+          if (output.textContent !== formattedValue) output.textContent = formattedValue;
         });
         const total = weightUnits.reduce((sum, value) => sum + value, 0);
-        rateTotal.textContent = `รวม ${(total / 10).toFixed(1)}%`;
-        rateTotal.dataset.valid = String(wheelItems.length === 0 || total === 1000);
+        const totalText = `รวม ${(total / 10).toFixed(1)}%`;
+        if (rateTotal.textContent !== totalText) rateTotal.textContent = totalText;
+        const isValid = String(wheelItems.length === 0 || total === 1000);
+        if (rateTotal.dataset.valid !== isValid) rateTotal.dataset.valid = isValid;
       }
 
       function distributeUnits(total, indices, previousUnits) {
@@ -849,13 +950,15 @@
 
         const parsed = normalizeWeightUnits(value);
         if (parsed) {
+          const changed = parsed.length !== weightUnits.length
+            || parsed.some((units, index) => units !== weightUnits[index]);
           weightUnits = parsed;
-          renderRateControls();
+          if (changed) refreshRateControls();
           return;
         }
 
         weightUnits = equalWeightUnits(wheelItems.length);
-        renderRateControls();
+        refreshRateControls();
         if (wheelItems.length) {
           void saveWeights("ปรับเรทให้สมดุล 100.0% แล้ว");
         }
@@ -952,12 +1055,16 @@
         }
       }
 
-      function renderWheelItems(value) {
+      function renderWheelItems(value, weightSnapshotWillFollow = false) {
         const isFirstSnapshot = !wheelItemsLoaded;
         const nextItems = normalizeWheelItems(value);
-        const hasChanged = !isFirstSnapshot
+        const structureChanged = !isFirstSnapshot
           && (wheelItems.length !== nextItems.length
             || wheelItems.some((item, index) => item.id !== nextItems[index]?.id));
+        const contentChanged = isFirstSnapshot || structureChanged
+          || wheelItems.some((item, index) => item.label !== nextItems[index]?.label);
+        if (!contentChanged) return;
+
         const nextItemIds = new Set(nextItems.map((item) => item.id));
         for (const id of lockedWeightIds) {
           if (!nextItemIds.has(id)) lockedWeightIds.delete(id);
@@ -968,9 +1075,11 @@
         renderOptions();
         if (isFirstSnapshot) {
           weightUnits = equalWeightUnits(wheelItems.length);
-          if (weightsSnapshotLoaded) handleWeightSnapshot(latestWeightSnapshot);
-          else renderRateControls();
-        } else if (hasChanged) {
+          renderRateControls();
+          if (weightsSnapshotLoaded && !weightSnapshotWillFollow) {
+            handleWeightSnapshot(latestWeightSnapshot);
+          }
+        } else if (structureChanged) {
           weightUnits = equalWeightUnits(wheelItems.length);
           renderRateControls();
           if (wheelItems.length) {
@@ -1084,7 +1193,7 @@
           onValue(ref(database, "wheelConfig/items"), (snapshot) => {
             wheelItemsReady = true;
             updateDatabaseReadiness();
-            renderWheelItems(snapshot.val());
+            scheduleFirebaseRender("items", snapshot.val());
           }, (error) => {
             wheelItemsReady = false;
             updateDatabaseReadiness();
@@ -1093,7 +1202,7 @@
           onValue(wheelWeightsRef, (snapshot) => {
             weightsReady = true;
             updateDatabaseReadiness();
-            handleWeightSnapshot(snapshot.val());
+            scheduleFirebaseRender("weights", snapshot.val());
           }, (error) => {
             weightsReady = false;
             updateDatabaseReadiness();
@@ -1156,7 +1265,6 @@
 
       renderOptions();
       renderRateControls();
-      syncButtons();
     </script>
   </body>
 </html>

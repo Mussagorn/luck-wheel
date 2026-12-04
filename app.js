@@ -28,6 +28,7 @@ const TOTAL_WEIGHT_UNITS = 1000;
 
 const canvas = document.querySelector("#wheel");
 const context = canvas.getContext("2d");
+let reduceCanvasEffects = window.matchMedia("(max-width: 760px), (pointer: coarse)").matches;
 const appRoot = document.querySelector(".app");
 const wheelButton = document.querySelector("#wheelButton");
 const fullscreenButton = document.querySelector("#fullscreenButton");
@@ -49,6 +50,7 @@ const TAU = Math.PI * 2;
 const pointerAngle = -Math.PI / 2;
 let rotation = 0;
 let spinning = false;
+let deletionLocked = false;
 let trollMode = false;
 let doubleMode = false;
 let editingIndex = null;
@@ -63,6 +65,11 @@ let configSyncQueue = Promise.resolve();
 let itemSyncError = false;
 let weightsSyncError = false;
 let prizeWeights = createEqualWeights(prizes.length);
+let wheelDrawFrame = 0;
+
+window.addEventListener("resize", () => {
+  reduceCanvasEffects = window.matchMedia("(max-width: 760px), (pointer: coarse)").matches;
+});
 
 // Add Firebase settings here to enable wheel state and item-list synchronization.
 const firebaseConfig = {
@@ -136,7 +143,7 @@ function drawWheel() {
     context.textBaseline = "middle";
     context.fillStyle = "#fff";
     context.shadowColor = "rgba(0,0,0,.18)";
-    context.shadowBlur = size * 0.01;
+    context.shadowBlur = reduceCanvasEffects ? 0 : size * 0.01;
     const labelSize = Math.max(12, size * 0.043 * Math.min(1, 18 / prize.label.length));
     context.font = `800 ${labelSize}px system-ui, sans-serif`;
     context.fillText(prize.label, radius * 0.82, 0, radius * 0.48);
@@ -152,7 +159,7 @@ function drawWheel() {
   context.arc(0, 0, size * 0.105, 0, TAU);
   context.fillStyle = "#fff8e6";
   context.shadowColor = "rgba(0,0,0,.22)";
-  context.shadowBlur = size * 0.025;
+  context.shadowBlur = reduceCanvasEffects ? 0 : size * 0.025;
   context.fill();
   context.beginPath();
   context.arc(0, 0, size * 0.069, 0, TAU);
@@ -162,42 +169,64 @@ function drawWheel() {
   context.restore();
 }
 
+function createPrizeListItem(prize) {
+  const item = document.createElement("li");
+  item.dataset.prizeId = prize.id;
+  const dot = document.createElement("span");
+  dot.className = "prize-dot";
+  dot.style.backgroundColor = prize.color;
+  dot.setAttribute("aria-hidden", "true");
+  const label = document.createElement("span");
+  label.className = "prize-label";
+  label.textContent = prize.label;
+  const editButton = document.createElement("button");
+  editButton.className = "item-action edit-button";
+  editButton.type = "button";
+  editButton.textContent = "✎";
+  editButton.setAttribute("aria-label", `แก้ไขบทลงโทษ ${prize.label}`);
+  editButton.dataset.action = "edit";
+  const removeButton = document.createElement("button");
+  removeButton.className = "item-action remove-button";
+  removeButton.type = "button";
+  removeButton.textContent = "×";
+  removeButton.setAttribute("aria-label", `ลบบทลงโทษ ${prize.label}`);
+  removeButton.dataset.action = "remove";
+  item.append(dot, label, editButton, removeButton);
+  return item;
+}
+
 function updatePrizeList() {
-  const items = prizes.map((prize, index) => {
-    const item = document.createElement("li");
-    const dot = document.createElement("span");
-    dot.className = "prize-dot";
-    dot.style.backgroundColor = prize.color;
-    dot.setAttribute("aria-hidden", "true");
-    const label = document.createElement("span");
-    label.className = "prize-label";
-    label.textContent = prize.label;
-    const editButton = document.createElement("button");
-    editButton.className = "item-action edit-button";
-    editButton.type = "button";
-    editButton.textContent = "✎";
-    editButton.setAttribute("aria-label", `แก้ไขบทลงโทษ ${prize.label}`);
-    editButton.disabled = spinning;
-    editButton.addEventListener("click", () => editPrize(index));
-    const removeButton = document.createElement("button");
-    removeButton.className = "item-action remove-button";
-    removeButton.type = "button";
-    removeButton.textContent = "×";
-    removeButton.setAttribute("aria-label", `ลบบทลงโทษ ${prize.label}`);
-    removeButton.disabled = spinning;
-    removeButton.addEventListener("click", () => removePrize(index));
-    item.append(dot, label, editButton, removeButton);
+  const existingItems = new Map(
+    Array.from(prizeList.querySelectorAll("li[data-prize-id]"), (item) => [item.dataset.prizeId, item]),
+  );
+  const items = prizes.map((prize) => {
+    const item = existingItems.get(prize.id) ?? createPrizeListItem(prize);
+    item.dataset.prizeId = prize.id;
+    item.querySelector(".prize-dot").style.backgroundColor = prize.color;
+    const label = item.querySelector(".prize-label");
+    if (label.textContent !== prize.label) label.textContent = prize.label;
+    item.querySelector(".edit-button").setAttribute("aria-label", `แก้ไขบทลงโทษ ${prize.label}`);
+    item.querySelector(".remove-button").setAttribute("aria-label", `ลบบทลงโทษ ${prize.label}`);
     return item;
   });
 
   if (!items.length) {
-    const empty = document.createElement("li");
-    empty.className = "list-empty";
-    empty.textContent = "ยังไม่มีบทลงโทษในวงล้อ";
+    let empty = prizeList.querySelector(".list-empty");
+    if (!empty) {
+      empty = document.createElement("li");
+      empty.className = "list-empty";
+      empty.textContent = "ยังไม่มีบทลงโทษในวงล้อ";
+    }
     items.push(empty);
   }
 
-  prizeList.replaceChildren(...items);
+  items.forEach((item, index) => {
+    const currentItem = prizeList.children[index];
+    if (currentItem !== item) prizeList.insertBefore(item, currentItem ?? null);
+  });
+  while (prizeList.children.length > items.length) {
+    prizeList.lastElementChild.remove();
+  }
   syncControls();
 }
 
@@ -290,7 +319,21 @@ function syncControls() {
   cancelEditButton.disabled = spinning;
   cancelEditButton.hidden = editingIndex === null;
   addButton.textContent = editingIndex === null ? "เพิ่ม" : "บันทึก";
+  prizeList.querySelectorAll(".edit-button").forEach((button) => {
+    button.disabled = spinning;
+  });
+  prizeList.querySelectorAll(".remove-button").forEach((button) => {
+    button.disabled = spinning || deletionLocked;
+  });
   if (remaining > 0) spinHint.textContent = `เพิ่มอีก ${remaining} บทก่อนหมุน`;
+}
+
+function scheduleWheelDraw() {
+  if (wheelDrawFrame) return;
+  wheelDrawFrame = requestAnimationFrame(() => {
+    wheelDrawFrame = 0;
+    drawWheel();
+  });
 }
 
 function setWheelOnlyMode(enabled) {
@@ -335,12 +378,17 @@ function addPrizes(labels) {
   });
   resetPrizeWeights();
   updatePrizeList();
-  drawWheel();
+  scheduleWheelDraw();
   syncWheelConfiguration();
 }
 
 function removePrize(index) {
-  if (spinning || !Number.isInteger(index) || index < 0 || index >= prizes.length) return;
+  if (spinning || deletionLocked || !Number.isInteger(index) || index < 0 || index >= prizes.length) return;
+  deletionLocked = true;
+  window.setTimeout(() => {
+    deletionLocked = false;
+    syncControls();
+  }, 350);
   if (wheelState.mode === "rigged" && Number.isInteger(wheelState.targetIndex)) {
     if (wheelState.targetIndex === index) {
       wheelState = { ...wheelState, mode: "normal", targetIndex: null, targetId: null };
@@ -356,7 +404,7 @@ function removePrize(index) {
   prizes.splice(index, 1);
   resetPrizeWeights();
   updatePrizeList();
-  drawWheel();
+  scheduleWheelDraw();
   syncWheelConfiguration();
 }
 
@@ -640,7 +688,7 @@ entryForm.addEventListener("submit", (event) => {
     editingIndex = null;
     entryInput.value = "";
     updatePrizeList();
-    drawWheel();
+    scheduleWheelDraw();
     syncWheelItems();
     entryInput.focus();
     spinHint.textContent = "บันทึกการแก้ไขแล้ว";
@@ -653,6 +701,15 @@ entryForm.addEventListener("submit", (event) => {
   spinHint.textContent = labels.length === 1
     ? `เพิ่ม "${labels[0]}" ลงในวงล้อแล้ว`
     : `เพิ่มบทลงโทษ ${labels.length} รายการลงในวงล้อแล้ว`;
+});
+prizeList.addEventListener("click", (event) => {
+  if (!(event.target instanceof Element)) return;
+  const button = event.target.closest("button[data-action]");
+  if (!button || !prizeList.contains(button)) return;
+  const index = prizes.findIndex((prize) => prize.id === button.closest("li")?.dataset.prizeId);
+  if (index === -1) return;
+  if (button.dataset.action === "edit") editPrize(index);
+  else if (button.dataset.action === "remove") removePrize(index);
 });
 cancelEditButton.addEventListener("click", cancelEditing);
 wheelButton.addEventListener("click", handleSpin);
