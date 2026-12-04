@@ -71,6 +71,7 @@ let writeWheelWeights;
 let writeWheelConfigInitialized;
 let wheelItemsInitialized = false;
 let configSyncQueue = Promise.resolve();
+let configSyncTimer = 0;
 let itemSyncError = false;
 let weightsSyncError = false;
 let prizeWeights = createEqualWeights(prizes.length);
@@ -324,20 +325,22 @@ function enqueueConfigSync(operation, scope) {
 }
 
 function syncWheelItems() {
-  if (!writeWheelConfigItems) return;
-  const items = prizes.map(({ id, label }) => ({ id, label }));
-  enqueueConfigSync(() => writeWheelConfigItems(items), "items");
+  syncWheelConfiguration();
 }
 
 function syncWheelConfiguration() {
   if (!writeWheelConfigItems || !writeWheelWeights) return;
-  const items = prizes.map(({ id, label }) => ({ id, label }));
-  const weights = createWeightsPayload();
-  enqueueConfigSync(async () => {
-    await writeWheelConfigItems(items);
-    await writeWheelWeights(weights);
-    if (writeWheelConfigInitialized) await writeWheelConfigInitialized();
-  }, "all");
+  window.clearTimeout(configSyncTimer);
+  configSyncTimer = window.setTimeout(() => {
+    configSyncTimer = 0;
+    const items = prizes.map(({ id, label }) => ({ id, label }));
+    const weights = createWeightsPayload();
+    enqueueConfigSync(async () => {
+      await writeWheelConfigItems(items);
+      await writeWheelWeights(weights);
+      if (writeWheelConfigInitialized) await writeWheelConfigInitialized();
+    }, "all");
+  }, 200);
 }
 
 function normalizePrizeWeights(value) {
@@ -456,7 +459,7 @@ function lockDeletionBriefly() {
   window.setTimeout(() => {
     deletionLocked = false;
     syncControls();
-  }, 350);
+  }, 180);
 }
 
 function removePrize(index) {

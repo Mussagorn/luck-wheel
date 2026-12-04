@@ -599,13 +599,22 @@
       let trollModeEnabled = false;
       let weightUnits = [];
       const lockedWeightIds = new Set();
+      let activeRateSlider = null;
       let firebaseRenderTimer = 0;
+      let firebaseRenderMaxWaitTimer = 0;
       let firebaseRenderFrame = 0;
       let firebaseRenderFallbackTimer = 0;
       let pendingWheelItemsSnapshot;
       let hasPendingWheelItemsSnapshot = false;
       let pendingWheelWeightsSnapshot;
       let hasPendingWheelWeightsSnapshot = false;
+
+      window.addEventListener("pointerup", () => {
+        activeRateSlider = null;
+      });
+      window.addEventListener("pointercancel", () => {
+        activeRateSlider = null;
+      });
 
       function reconcileChildren(container, desiredChildren) {
         desiredChildren.forEach((child, index) => {
@@ -618,7 +627,11 @@
       }
 
       function flushFirebaseRender() {
+        window.clearTimeout(firebaseRenderTimer);
+        window.clearTimeout(firebaseRenderMaxWaitTimer);
         window.clearTimeout(firebaseRenderFallbackTimer);
+        firebaseRenderTimer = 0;
+        firebaseRenderMaxWaitTimer = 0;
         window.cancelAnimationFrame(firebaseRenderFrame);
         firebaseRenderFrame = 0;
         firebaseRenderFallbackTimer = 0;
@@ -631,6 +644,13 @@
 
         if (shouldRenderItems) renderWheelItems(itemsSnapshot, shouldRenderWeights);
         if (shouldRenderWeights) handleWeightSnapshot(weightsSnapshot);
+      }
+
+      function requestFirebaseRenderFrame() {
+        window.cancelAnimationFrame(firebaseRenderFrame);
+        window.clearTimeout(firebaseRenderFallbackTimer);
+        firebaseRenderFrame = window.requestAnimationFrame(flushFirebaseRender);
+        firebaseRenderFallbackTimer = window.setTimeout(flushFirebaseRender, 100);
       }
 
       function scheduleFirebaseRender(kind, value) {
@@ -647,22 +667,28 @@
         window.clearTimeout(firebaseRenderTimer);
         window.cancelAnimationFrame(firebaseRenderFrame);
         window.clearTimeout(firebaseRenderFallbackTimer);
+        if (!firebaseRenderMaxWaitTimer) {
+          firebaseRenderMaxWaitTimer = window.setTimeout(() => {
+            firebaseRenderMaxWaitTimer = 0;
+            window.clearTimeout(firebaseRenderTimer);
+            firebaseRenderTimer = 0;
+            requestFirebaseRenderFrame();
+          }, 600);
+        }
         firebaseRenderTimer = window.setTimeout(() => {
           firebaseRenderTimer = 0;
-          firebaseRenderFrame = window.requestAnimationFrame(flushFirebaseRender);
-          firebaseRenderFallbackTimer = window.setTimeout(flushFirebaseRender, 100);
-        }, 120);
+          requestFirebaseRenderFrame();
+        }, 180);
       }
 
       document.addEventListener("visibilitychange", () => {
-        if (document.visibilityState !== "visible" || firebaseRenderTimer
+        if (document.visibilityState !== "visible"
           || (!hasPendingWheelItemsSnapshot && !hasPendingWheelWeightsSnapshot)) {
           return;
         }
-        window.cancelAnimationFrame(firebaseRenderFrame);
-        window.clearTimeout(firebaseRenderFallbackTimer);
-        firebaseRenderFrame = window.requestAnimationFrame(flushFirebaseRender);
-        firebaseRenderFallbackTimer = window.setTimeout(flushFirebaseRender, 100);
+        window.clearTimeout(firebaseRenderTimer);
+        firebaseRenderTimer = 0;
+        requestFirebaseRenderFrame();
       });
 
       function renderOptions() {
@@ -708,28 +734,29 @@
       }
 
       function syncButtons() {
-        const disabled = !databaseReady || writing || savingWeights;
+        const actionDisabled = !databaseReady || writing;
+        const rateDisabled = !databaseReady;
         targetButtons.querySelectorAll("button").forEach((button, index) => {
-          button.disabled = disabled;
+          button.disabled = actionDisabled;
           button.setAttribute("aria-pressed", String(currentTargetIndex === index));
         });
         [doubleModeToggle, trollModeToggle].forEach((button) => {
-          button.disabled = disabled;
+          button.disabled = actionDisabled;
         });
         doubleModeToggle.setAttribute("aria-pressed", String(doubleModeEnabled));
         doubleModeToggle.textContent = doubleModeEnabled ? "เปิดอยู่" : "ปิด";
         trollModeToggle.setAttribute("aria-pressed", String(trollModeEnabled));
         trollModeToggle.textContent = trollModeEnabled ? "เปิดอยู่" : "ปิด";
-        normalButton.disabled = disabled;
+        normalButton.disabled = actionDisabled;
         rateList.querySelectorAll(".rate-row").forEach((row) => {
           const locked = lockedWeightIds.has(row.dataset.itemId);
-          row.querySelector(".rate-slider").disabled = disabled || locked;
-          row.querySelector(".rate-lock").disabled = disabled;
+          row.querySelector(".rate-slider").disabled = rateDisabled || locked;
+          row.querySelector(".rate-lock").disabled = rateDisabled;
           row.querySelector(".rate-lock").setAttribute("aria-pressed", String(locked));
           row.querySelector(".rate-lock").textContent = locked ? "ปลดล็อก" : "ล็อกเรท";
         });
-        equalWeightsButton.disabled = disabled;
-        saveWeightsButton.disabled = disabled || wheelItems.length === 0;
+        equalWeightsButton.disabled = rateDisabled;
+        saveWeightsButton.disabled = rateDisabled || wheelItems.length === 0;
       }
 
       function showConnection(state, message) {
@@ -848,10 +875,36 @@
         slider.max = "100";
         slider.step = "0.1";
         slider.dataset.role = "rate-slider";
-        slider.addEventListener("input", () => adjustWeight(item.id, Number(slider.value)));
-        slider.addEventListener("change", () => saveWeights("บันทึกเรทแล้ว"));
+        slider.addEventListener("pointerdown", () => {
+          activeRateSlider = slider;
+        });
+        slider.addEventListener("input", () => {
+          activeRateSlider = slider;
+          adjustWeight(item.id, Number(slider.value));
+        });
+        slider.addEventListener("change", () => {
+          adjustWeight(item.id, Number(slider.value));
+          if (activeRateSlider === slider) activeRateSlider = null;
+          void saveWeights("บันทึกเรทแล้ว");
+        });
+        slider.addEventListener("blur", () => {
+          if (activeRateSlider === slider) activeRateSlider = null;
+        });
         row.append(heading, slider);
         return row;
+      }
+
+      function updateRateLabels() {
+        const indexById = new Map(wheelItems.map((item, index) => [item.id, index]));
+        rateList.querySelectorAll(".rate-row").forEach((row) => {
+          const index = indexById.get(row.dataset.itemId);
+          if (index === undefined) return;
+          const item = wheelItems[index];
+          const label = `${String(index + 1).padStart(2, "0")} · ${item.label}`;
+          const name = row.querySelector(".rate-name");
+          if (name.textContent !== label) name.textContent = label;
+          row.querySelector(".rate-slider").setAttribute("aria-label", `เรทการออก ${item.label}`);
+        });
       }
 
       function renderRateControls() {
@@ -891,7 +944,7 @@
           const value = weightUnits[index] ?? 0;
           const sliderValue = String(value / 10);
           const slider = row.querySelector(".rate-slider");
-          if (slider.value !== sliderValue) slider.value = sliderValue;
+          if (slider !== activeRateSlider && slider.value !== sliderValue) slider.value = sliderValue;
           const formattedValue = `${(value / 10).toFixed(1)}%`;
           const output = row.querySelector(".rate-value");
           if (output.textContent !== formattedValue) output.textContent = formattedValue;
@@ -995,8 +1048,12 @@
       }
 
       async function saveWeights(successMessage) {
-        if (!databaseReady || savingWeights || !wheelWeightsRef || !wheelItems.length) {
-          if ((!databaseReady || savingWeights) && wheelItems.length) pendingWeightSave = true;
+        if (!wheelItems.length) {
+          pendingWeightSave = false;
+          return;
+        }
+        if (!databaseReady || savingWeights || !wheelWeightsRef) {
+          pendingWeightSave = true;
           return;
         }
 
@@ -1095,20 +1152,14 @@
         wheelItems = nextItems;
         wheelItemsLoaded = true;
         renderOptions();
-        if (isFirstSnapshot) {
+        if (isFirstSnapshot || structureChanged) {
           weightUnits = equalWeightUnits(wheelItems.length);
           renderRateControls();
           if (weightsSnapshotLoaded && !weightSnapshotWillFollow) {
             handleWeightSnapshot(latestWeightSnapshot);
           }
-        } else if (structureChanged) {
-          weightUnits = equalWeightUnits(wheelItems.length);
-          renderRateControls();
-          if (wheelItems.length) {
-            void saveWeights("รายการช่องเปลี่ยน จึงปรับเรทให้สมดุล 100.0% แล้ว");
-          }
         } else {
-          renderRateControls();
+          updateRateLabels();
         }
         reconcileLockedTarget();
       }
